@@ -74,36 +74,66 @@
 
     var carouselInstance = null;
 
+    function setMetaContent(selector, value) {
+      var el = document.querySelector(selector);
+      if (el && value) el.setAttribute('content', value);
+    }
+
     function syncUrlAndTitle() {
       var ui = S.getUI(state.lang);
       document.documentElement.lang = state.lang;
       var params = new URLSearchParams();
+      var pageTitle;
+      var pageDesc;
+
       if (state.route.page === 'child') {
+        var childCopy = S.getSignCopy(state.lang, state.route.sign);
         params.set('view', 'child');
         params.set('sign', state.route.sign);
-        document.title =
-          S.getSignCopy(state.lang, state.route.sign).name +
-          ' \u00b7 ' +
-          ui.childSubtitle +
-          ' \u2014 ' +
-          ui.appTitle;
+        pageTitle = childCopy.name + ' \u00b7 ' + ui.childSubtitle + ' \u2014 ' + ui.appTitle;
+        pageDesc = childCopy.childProfile || ui.appSubtitle;
       } else if (state.route.page === 'parent') {
+        var parentCopy = S.getSignCopy(state.lang, state.route.sign);
         params.set('view', 'parent');
         params.set('sign', state.route.sign);
-        document.title =
-          S.getSignCopy(state.lang, state.route.sign).name +
-          ' \u00b7 ' +
-          ui.parentSubtitle +
-          ' \u2014 ' +
-          ui.appTitle;
+        pageTitle = parentCopy.name + ' \u00b7 ' + ui.parentSubtitle + ' \u2014 ' + ui.appTitle;
+        pageDesc = parentCopy.parentProfile || ui.appSubtitle;
       } else {
         if (state.wheelMode === 'parent') params.set('mode', 'parent');
-        document.title = ui.appTitle + ' \u2014 ' + ui.appSubtitle;
+        pageTitle = ui.appTitle + ' \u2014 ' + ui.appSubtitle;
+        pageDesc =
+          "Plan your future child's zodiac sign with Sunsigns. Explore optimal conception windows, baby traits, parenting styles, and 12x12 sign compatibility.";
       }
+
+      if (pageDesc && pageDesc.length > 160) {
+        pageDesc = pageDesc.slice(0, 157).replace(/\s+\S*$/, '') + '...';
+      }
+
+      document.title = pageTitle;
+      setMetaContent('meta[name="description"]', pageDesc);
+      setMetaContent('meta[property="og:title"]', pageTitle);
+      setMetaContent('meta[property="og:description"]', pageDesc);
+      setMetaContent('meta[name="twitter:title"]', pageTitle);
+      setMetaContent('meta[name="twitter:description"]', pageDesc);
+
       try {
         var qs = params.toString();
         var targetUrl = qs ? window.location.pathname + '?' + qs : window.location.pathname;
         window.history.replaceState(null, '', targetUrl);
+        if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+          var canonicalHref = window.location.origin + targetUrl;
+          var canonicalEl = document.querySelector('link[rel="canonical"]');
+          if (!canonicalEl && document.head) {
+            canonicalEl = document.createElement('link');
+            canonicalEl.setAttribute('rel', 'canonical');
+            document.head.appendChild(canonicalEl);
+          }
+          if (canonicalEl) canonicalEl.setAttribute('href', canonicalHref);
+          setMetaContent('meta[property="og:url"]', canonicalHref);
+          var absImg = window.location.origin + window.location.pathname.replace(/[^/]*$/, '') + 'img/ophiuchus.png';
+          setMetaContent('meta[property="og:image"]', absImg);
+          setMetaContent('meta[name="twitter:image"]', absImg);
+        }
       } catch (e) {
         // ignore if restricted on file://
       }
@@ -287,6 +317,22 @@
       });
     }
 
+    function ensureShell() {
+      var root = document.getElementById('root');
+      if (!root) return null;
+      if (!root.querySelector('.app-shell')) {
+        root.innerHTML =
+          '<div class="app-shell">' +
+          '<div class="top-bar" id="top-bar"></div>' +
+          '<main class="main-content" id="main-content"></main>' +
+          '<aside class="ad-banner-slot is-collapsed" id="ad-banner-slot" aria-label="Sponsored"></aside>' +
+          '<footer class="site-footer" id="site-footer"></footer>' +
+          '<div id="modal-root"></div>' +
+          '</div>';
+      }
+      return root;
+    }
+
     function renderAll() {
       syncUrlAndTitle();
 
@@ -296,7 +342,7 @@
       }
 
       var ui = S.getUI(state.lang);
-      var root = document.getElementById('root');
+      var root = ensureShell();
       if (!root) return;
 
       var year = new Date().getFullYear();
@@ -313,59 +359,62 @@
             '</button>'
           : '<div></div>';
 
-      root.innerHTML =
-        '<div class="app-shell">' +
-        '<div class="top-bar">' +
-        topLeftHtml +
-        '<button type="button" class="settings-btn" data-open-settings aria-label="' +
-        esc(ui.settingsTitle) +
-        '" title="' +
-        esc(ui.settingsTitle) +
-        '">' +
-        ICON_SETTINGS +
-        '</button>' +
-        '</div>' +
-        '<main class="main-content" id="main-content"></main>' +
-        '<footer class="site-footer">' +
-        '<div>&copy; Sunsigns ' +
-        year +
-        '</div>' +
-        '<span aria-hidden="true">|</span>' +
-        '<div class="footer-links">' +
-        '<a class="footer-link" href="https://x.com/beauty_ige" target="_blank" rel="noopener noreferrer" aria-label="X (@beauty_ige)" title="X (@beauty_ige)">' +
-        '<img src="./img/x.png" alt="X" />' +
-        '</a>' +
-        '<a class="footer-link" href="https://bsky.app/profile/ige.bsky.social" target="_blank" rel="noopener noreferrer" aria-label="Bluesky (@ige.bsky.social)" title="Bluesky (@ige.bsky.social)">' +
-        '<img src="./img/bsky.png" alt="Bluesky" />' +
-        '</a>' +
-        '<a class="footer-link" href="https://ige.beauty" target="_blank" rel="noopener noreferrer" aria-label="ige.beauty" title="ige.beauty">' +
-        '<img src="./img/link.png" alt="ige.beauty" />' +
-        '</a>' +
-        '</div>' +
-        '</footer>' +
-        '<div id="modal-root"></div>' +
-        '</div>';
+      var topBarEl = root.querySelector('#top-bar');
+      if (topBarEl) {
+        topBarEl.innerHTML =
+          topLeftHtml +
+          '<button type="button" class="settings-btn" data-open-settings aria-label="' +
+          esc(ui.settingsTitle) +
+          '" title="' +
+          esc(ui.settingsTitle) +
+          '">' +
+          ICON_SETTINGS +
+          '</button>';
 
-      var brandBtn = root.querySelector('[data-brand-home]');
-      if (brandBtn) {
-        brandBtn.addEventListener('click', actions.backToSelector);
-      }
+        var brandBtn = topBarEl.querySelector('[data-brand-home]');
+        if (brandBtn) {
+          brandBtn.addEventListener('click', actions.backToSelector);
+        }
 
-      var settingsBtn = root.querySelector('[data-open-settings]');
-      if (settingsBtn) {
-        settingsBtn.addEventListener('click', function () {
-          state.settingsOpen = true;
-          renderModals();
-        });
+        var settingsBtn = topBarEl.querySelector('[data-open-settings]');
+        if (settingsBtn) {
+          settingsBtn.addEventListener('click', function () {
+            state.settingsOpen = true;
+            renderModals();
+          });
+        }
       }
 
       var mainEl = root.querySelector('#main-content');
-      if (state.route.page === 'child') {
-        S.renderChildView(mainEl, state, actions);
-      } else if (state.route.page === 'parent') {
-        S.renderParentView(mainEl, state, actions);
-      } else {
-        renderHome(mainEl);
+      if (mainEl) {
+        mainEl.innerHTML = '';
+        if (state.route.page === 'child') {
+          S.renderChildView(mainEl, state, actions);
+        } else if (state.route.page === 'parent') {
+          S.renderParentView(mainEl, state, actions);
+        } else {
+          renderHome(mainEl);
+        }
+      }
+
+      var footerEl = root.querySelector('#site-footer');
+      if (footerEl) {
+        footerEl.innerHTML =
+          '<div>&copy; Sunsigns ' +
+          year +
+          '</div>' +
+          '<span aria-hidden="true">|</span>' +
+          '<div class="footer-links">' +
+          '<a class="footer-link" href="https://x.com/beauty_ige" target="_blank" rel="noopener noreferrer" aria-label="X (@beauty_ige)" title="X (@beauty_ige)">' +
+          '<img src="./img/x.png" alt="X" />' +
+          '</a>' +
+          '<a class="footer-link" href="https://bsky.app/profile/ige.bsky.social" target="_blank" rel="noopener noreferrer" aria-label="Bluesky (@ige.bsky.social)" title="Bluesky (@ige.bsky.social)">' +
+          '<img src="./img/bsky.png" alt="Bluesky" />' +
+          '</a>' +
+          '<a class="footer-link" href="https://ige.beauty" target="_blank" rel="noopener noreferrer" aria-label="ige.beauty" title="ige.beauty">' +
+          '<img src="./img/link.png" alt="ige.beauty" />' +
+          '</a>' +
+          '</div>';
       }
 
       renderModals();
@@ -391,6 +440,13 @@
       // ignore canvas errors on restricted browsers
     }
     renderAll();
+    try {
+      if (typeof S.initAdBanner === 'function') {
+        S.initAdBanner(document.getElementById('ad-banner-slot'));
+      }
+    } catch (e) {
+      // ignore ad initialization errors
+    }
     S.__ready = true;
   }
 
