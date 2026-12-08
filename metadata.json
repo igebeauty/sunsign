@@ -1,0 +1,6 @@
+{
+  "name": "Sunsigns — Cosmic Baby & Parent Zodiac Planner",
+  "description": "Choose your future child's zodiac sign, explore conception windows, character traits, and parent-child compatibility.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
